@@ -22,7 +22,8 @@ env:
 jobs:
   maintenance:
     name: maintenance checks
-    runs-on: ubuntu-latest
+    # Playwright installers do not support ubuntu-latest Ubuntu 26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
