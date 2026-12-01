@@ -1,10 +1,12 @@
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
+import { useWorkspace } from "@getpaseo/plugin/client";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { PaneContentToolbar } from "@/components/ui/pane-content-toolbar";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { Theme } from "@/styles/theme";
+import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
 import { formatFileSize } from "@/utils/format-file-size";
 import { FileConflictAlert, type FileConflictAlertState } from "./conflict-alert";
 import type { FileEditorStatus } from "./editor/model";
@@ -27,6 +29,8 @@ export function TextFileToolbar({
   cursor,
   vimMode,
   conflict,
+  workspaceId,
+  filePath,
 }: {
   size: number;
   lineCount: number;
@@ -36,8 +40,12 @@ export function TextFileToolbar({
   cursor?: { line: number; column: number };
   vimMode?: string | null;
   conflict?: FileConflictAlertState | null;
+  workspaceId: string;
+  filePath: string;
 }) {
   const { t } = useTranslation();
+  const workspaceRoot = useWorkspace(workspaceId, (workspace) => workspace.directory) ?? "";
+  const absoluteFilePath = buildAbsoluteExplorerPath({ workspaceRoot, entryPath: filePath });
   const views = [
     {
       value: "preview" as const,
@@ -50,6 +58,15 @@ export function TextFileToolbar({
     <View style={styles.chrome}>
       <PaneContentToolbar testID="file-panel-bar">
         <View style={styles.row}>
+          <Text
+            selectable
+            numberOfLines={1}
+            ellipsizeMode="middle"
+            style={styles.filePath}
+            testID="file-panel-path"
+          >
+            {absoluteFilePath}
+          </Text>
           <View style={styles.metadata}>
             <Text
               style={styles.whisper}
@@ -133,8 +150,14 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[3],
     paddingHorizontal: theme.spacing[3],
   },
-  metadata: {
+  filePath: {
     flex: 1,
+    minWidth: 0,
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+  },
+  metadata: {
+    flexShrink: 0,
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
