@@ -1,6 +1,6 @@
 import type pino from "pino";
 import type { SessionDelivery } from "../owned-subscriptions/index.js";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute } from "node:path";
 import { getErrorMessage } from "@getpaseo/protocol/error-utils";
 import { getForgeDefinitionOrNeutral } from "@getpaseo/protocol/forge-manifest";
 import { validateBranchSlug } from "@getpaseo/protocol/branch-slug";
@@ -8,10 +8,10 @@ import type {
   BranchSuggestionsRequest,
   CheckoutCommitsListRequest,
   CheckoutCommitFileDiffRequest,
-  CheckoutGetWorktreesRequest,
   CheckoutRefreshRequest,
   CheckoutRenameBranchRequest,
   CheckoutStatusRequest,
+  CheckoutWorktreesListRequest,
   SessionInboundMessage,
   SessionOutboundMessage,
   SubscribeCheckoutDiffRequest,
@@ -52,15 +52,10 @@ import {
   pullCurrentBranch,
   pushCurrentBranch,
   listCheckoutCommits,
-  getGitWorktreeRoot,
-  getMainRepoRoot,
-  listGitWorktrees,
-  getCommitFileDiff,
-  type GitWorktreeEntry,
 } from "../../../utils/checkout-git.js";
-import { isPaseoOwnedWorktreeCwd } from "../../../utils/worktree.js";
 import { runGitCommand } from "../../../utils/run-git-command.js";
-import { expandTilde, getRealpathAwareRelativePath } from "../../../utils/path.js";
+import { expandTilde } from "../../../utils/path.js";
+import { listGitWorktrees } from "../../../utils/worktree.js";
 import type { GitMetadataGenerator } from "./git-metadata-generator.js";
 
 /**
@@ -115,6 +110,7 @@ function toLegacyGithubSearchItems(items: ForgeSearchResultItem[]): LegacyGithub
  * real CheckoutDiffManager satisfies this structurally; tests supply a fake.
  */
 export interface CheckoutDiffSubscriber {
+  readCommitFile: import("../../diff/index.js").DiffSubscriptions["readCommitFile"];
   read(
     params: Omit<CheckoutDiffSubscriptionRequest, "signal">,
   ): Promise<CheckoutDiffSnapshotPayload>;
@@ -122,14 +118,7 @@ export interface CheckoutDiffSubscriber {
     params: CheckoutDiffSubscriptionRequest,
     listener: (snapshot: CheckoutDiffSnapshotPayload) => void,
   ): Promise<CheckoutDiffSubscription>;
-  scheduleRefreshForCwd(cwd: string): void;
-}
-
-export interface CheckoutWorktreeOperations {
-  getGitWorktreeRoot(cwd: string): Promise<string | null>;
-  getMainRepoRoot(cwd: string): Promise<string>;
-  listGitWorktrees(cwd: string): Promise<GitWorktreeEntry[]>;
-  resolvePaseoOwnership: typeof isPaseoOwnedWorktreeCwd;
+  scheduleRefreshForCwd(cwd: string): Promise<void>;
 }
 
 export interface CheckoutSessionOptions {
@@ -142,7 +131,6 @@ export interface CheckoutSessionOptions {
   paseoHome: string;
   worktreesRoot: string | undefined;
   logger: pino.Logger;
-  worktreeOperations?: CheckoutWorktreeOperations;
 }
 
 /**
@@ -170,7 +158,6 @@ export class CheckoutSession {
   private readonly paseoHome: string;
   private readonly worktreesRoot: string | undefined;
   private readonly logger: pino.Logger;
-  private readonly worktreeOperations: CheckoutWorktreeOperations;
   private readonly statusUpdateFingerprints = new Map<string, string>();
 
   constructor(options: CheckoutSessionOptions) {
@@ -183,12 +170,6 @@ export class CheckoutSession {
     this.paseoHome = options.paseoHome;
     this.worktreesRoot = options.worktreesRoot;
     this.logger = options.logger;
-    this.worktreeOperations = options.worktreeOperations ?? {
-      getGitWorktreeRoot,
-      getMainRepoRoot,
-      listGitWorktrees,
-      resolvePaseoOwnership: isPaseoOwnedWorktreeCwd,
-    };
   }
 
   private async resolveForgeService(
@@ -291,91 +272,6 @@ export class CheckoutSession {
     }
   }
 
-  async handleGetWorktreesRequest(msg: CheckoutGetWorktreesRequest): Promise<void> {
-    const { cwd, requestId } = msg;
-    const resolvedCwd = resolve(expandTilde(cwd));
-
-    try {
-      const sourceWorktreeRootValue = await this.worktreeOperations.getGitWorktreeRoot(resolvedCwd);
-      if (!sourceWorktreeRootValue) {
-        throw new Error(`Not a git repository: ${resolvedCwd}`);
-      }
-      const sourceWorktreeRoot = resolve(sourceWorktreeRootValue);
-
-      const relativeWorkspacePath = getRealpathAwareRelativePath(sourceWorktreeRoot, resolvedCwd);
-      if (relativeWorkspacePath === null) {
-        throw new Error(`Workspace path is outside its git checkout: ${resolvedCwd}`);
-      }
-
-      const [entries, mainRepoRootValue] = await Promise.all([
-        this.worktreeOperations.listGitWorktrees(sourceWorktreeRoot),
-        this.worktreeOperations.getMainRepoRoot(sourceWorktreeRoot),
-      ]);
-      const mainRepoRoot = resolve(mainRepoRootValue);
-      const worktrees = await Promise.all(
-        entries.flatMap((entry) => {
-          if (entry.isBare) return [];
-          return [
-            this.describeExistingWorktree({
-              entry,
-              mainRepoRoot,
-              relativeWorkspacePath,
-            }),
-          ];
-        }),
-      );
-
-      this.host.emit({
-        type: "checkout.get_worktrees.response",
-        payload: { cwd, mainRepoRoot, worktrees, error: null, requestId },
-      });
-    } catch (error) {
-      this.host.emit({
-        type: "checkout.get_worktrees.response",
-        payload: {
-          cwd,
-          mainRepoRoot: null,
-          worktrees: [],
-          error: toCheckoutError(error),
-          requestId,
-        },
-      });
-    }
-  }
-
-  private async describeExistingWorktree(input: {
-    entry: GitWorktreeEntry;
-    mainRepoRoot: string;
-    relativeWorkspacePath: string;
-  }) {
-    const worktreeRoot = resolve(input.entry.path);
-    const path = input.relativeWorkspacePath
-      ? join(worktreeRoot, input.relativeWorkspacePath)
-      : worktreeRoot;
-    const ownership = await this.worktreeOperations.resolvePaseoOwnership(worktreeRoot, {
-      paseoHome: this.paseoHome,
-      worktreesRoot: this.worktreesRoot,
-      knownGitCommonDir: null,
-    });
-    const branchRef = input.entry.branchRef?.trim() ?? "";
-    let branch: string | null = null;
-    if (branchRef) {
-      branch = branchRef.startsWith("refs/heads/")
-        ? branchRef.slice("refs/heads/".length)
-        : branchRef;
-    }
-
-    return {
-      path,
-      worktreeRoot,
-      branch,
-      head: input.entry.head?.trim() || null,
-      isMainCheckout: relative(input.mainRepoRoot, worktreeRoot) === "",
-      isPaseoOwnedWorktree: ownership.allowed,
-      isPrunable: input.entry.isPrunable === true,
-    };
-  }
-
   async handleCommitsListRequest(msg: CheckoutCommitsListRequest): Promise<void> {
     const { cwd, requestId } = msg;
 
@@ -396,7 +292,27 @@ export class CheckoutSession {
     }
   }
 
-  async handleCommitFileDiffRequest(msg: CheckoutCommitFileDiffRequest): Promise<void> {
+  async handleWorktreesListRequest(msg: CheckoutWorktreesListRequest): Promise<void> {
+    const { cwd, requestId } = msg;
+
+    try {
+      const worktrees = await listGitWorktrees({ cwd: expandTilde(cwd) });
+      this.host.emit({
+        type: "checkout.worktrees.list.response",
+        payload: { cwd, worktrees, error: null, requestId },
+      });
+    } catch (error) {
+      this.host.emit({
+        type: "checkout.worktrees.list.response",
+        payload: { cwd, worktrees: [], error: toCheckoutError(error), requestId },
+      });
+    }
+  }
+
+  async handleCommitFileDiffRequest(
+    msg: CheckoutCommitFileDiffRequest,
+    signal: AbortSignal,
+  ): Promise<void> {
     const { cwd, sha, path, requestId } = msg;
 
     try {
@@ -404,7 +320,12 @@ export class CheckoutSession {
       if (path.length === 0 || isAbsolute(path) || path.split(/[\\/]/).includes("..")) {
         throw new Error(`Invalid path: ${path}`);
       }
-      const file = await getCommitFileDiff({ cwd: expandTilde(cwd), sha, path });
+      const file = await this.checkoutDiffManager.readCommitFile({
+        cwd: expandTilde(cwd),
+        sha,
+        path,
+        signal,
+      });
       this.host.emit({
         type: "checkout.commits.file_diff.response",
         payload: { cwd, sha, path, file, error: null, requestId },
@@ -482,13 +403,14 @@ export class CheckoutSession {
   }
 
   async handleBranchSuggestionsRequest(msg: BranchSuggestionsRequest): Promise<void> {
-    const { cwd, query, limit, requestId } = msg;
+    const { cwd, query, limit, refMode, requestId } = msg;
 
     try {
       const resolvedCwd = expandTilde(cwd);
       const branchDetails = await this.workspaceGitService.suggestBranchesForCwd(resolvedCwd, {
         query,
         limit,
+        refMode,
       });
       this.host.emit({
         type: "branch_suggestions_response",
@@ -596,7 +518,7 @@ export class CheckoutSession {
         includeForge: true,
         reason: "manual-refresh",
       });
-      this.checkoutDiffManager.scheduleRefreshForCwd(resolvedCwd);
+      await this.checkoutDiffManager.scheduleRefreshForCwd(resolvedCwd);
       this.host.emit({
         type: "checkout.refresh.response",
         payload: {
@@ -619,7 +541,11 @@ export class CheckoutSession {
     }
   }
 
-  emitStatusUpdate(cwd: string, snapshot: WorkspaceGitRuntimeSnapshot): void {
+  emitStatusUpdate(
+    cwd: string,
+    snapshot: WorkspaceGitRuntimeSnapshot,
+    options?: { force: boolean },
+  ): void {
     try {
       const requestId = `subscription:${cwd}`;
       const payload = {
@@ -635,7 +561,7 @@ export class CheckoutSession {
         }),
       };
       const fingerprint = JSON.stringify(payload);
-      if (this.statusUpdateFingerprints.get(cwd) === fingerprint) return;
+      if (!options?.force && this.statusUpdateFingerprints.get(cwd) === fingerprint) return;
       this.statusUpdateFingerprints.set(cwd, fingerprint);
       this.host.emit({
         type: "checkout_status_update",
@@ -650,8 +576,8 @@ export class CheckoutSession {
    * Notify the live diff subscriptions that the working tree at `cwd` changed.
    * Called by the command handlers below after they mutate the repository.
    */
-  private scheduleDiffRefresh(cwd: string): void {
-    this.checkoutDiffManager.scheduleRefreshForCwd(cwd);
+  private scheduleDiffRefresh(cwd: string): Promise<void> {
+    return this.checkoutDiffManager.scheduleRefreshForCwd(cwd);
   }
 
   // ---------------------------------------------------------------------------
@@ -665,7 +591,7 @@ export class CheckoutSession {
 
     try {
       const checkoutResult = await this.gitMutation.checkoutExistingBranch(cwd, branch);
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
 
       // Push a workspace_update immediately so the sidebar/header reflect
       // the new branch name without waiting for the background git watcher.
@@ -717,7 +643,7 @@ export class CheckoutSession {
     try {
       const result = await this.host.renameCurrentBranch(cwd, branch);
       await this.gitMutation.notifyGitMutation(cwd, "rename-branch", { invalidateForge: true });
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
       this.host.handleWorkspaceGitBranchSnapshot(cwd, result.currentBranch);
 
       // Branch is a git fact derived per-descriptor from each workspace's own
@@ -759,7 +685,7 @@ export class CheckoutSession {
     try {
       await discardChanges(cwd, paths);
       await this.gitMutation.notifyGitMutation(cwd, "discard-changes");
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
       this.host.emit({
         type: "checkout.discard_changes.response",
         payload: { cwd, success: true, error: null, requestId },
@@ -786,7 +712,7 @@ export class CheckoutSession {
         timeout: 120_000,
       });
       await this.gitMutation.notifyGitMutation(cwd, "stash-push");
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
       this.host.emit({
         type: "stash_save_response",
         payload: { cwd, success: true, error: null, requestId },
@@ -809,7 +735,7 @@ export class CheckoutSession {
         timeout: 120_000,
       });
       await this.gitMutation.notifyGitMutation(cwd, "stash-pop");
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
       this.host.emit({
         type: "stash_pop_response",
         payload: { cwd, success: true, error: null, requestId },
@@ -861,7 +787,7 @@ export class CheckoutSession {
         addAll: msg.addAll ?? true,
       });
       await this.gitMutation.notifyGitMutation(cwd, "commit-changes");
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
 
       this.host.emit({
         type: "checkout_commit_response",
@@ -922,7 +848,7 @@ export class CheckoutSession {
         this.gitMutation.notifyGitMutation(mutatedCwd, "merge-to-base", { invalidateForge: true }),
         ...(mutatedCwd !== cwd ? [this.gitMutation.notifyGitMutation(cwd, "merge-to-base")] : []),
       ]);
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
 
       this.host.emit({
         type: "checkout_merge_response",
@@ -968,7 +894,7 @@ export class CheckoutSession {
         { paseoHome: this.paseoHome, worktreesRoot: this.worktreesRoot },
       );
       await this.gitMutation.notifyGitMutation(cwd, "merge-from-base", { invalidateForge: true });
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
 
       this.host.emit({
         type: "checkout_merge_from_base_response",
@@ -1000,7 +926,7 @@ export class CheckoutSession {
     try {
       await pullCurrentBranch(cwd);
       await this.gitMutation.notifyGitMutation(cwd, "pull", { invalidateForge: true });
-      this.scheduleDiffRefresh(cwd);
+      await this.scheduleDiffRefresh(cwd);
 
       this.host.emit({
         type: "checkout_pull_response",
@@ -1030,7 +956,10 @@ export class CheckoutSession {
     const { cwd, requestId } = msg;
 
     try {
-      await pushCurrentBranch(cwd);
+      await pushCurrentBranch(cwd, undefined, {
+        paseoHome: this.paseoHome,
+        worktreesRoot: this.worktreesRoot,
+      });
       await this.gitMutation.notifyGitMutation(cwd, "push", { invalidateForge: true });
       this.host.emit({
         type: "checkout_push_response",

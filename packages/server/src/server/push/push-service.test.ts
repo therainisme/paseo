@@ -1,36 +1,41 @@
-import { describe, expect, it } from "vitest";
+import pino from "pino";
+import { describe, expect, test } from "vitest";
 
-import { buildExpoPushMessages } from "./push-service.js";
+import { PushService } from "./push-service.js";
 
-describe("buildExpoPushMessages", () => {
-  it("builds a content-free task completion notification", () => {
-    const messages = buildExpoPushMessages(
-      ["ExponentPushToken[first]", "ExponentPushToken[second]"],
-      { kind: "task_completed", durationMs: 133_000 },
+describe("PushService", () => {
+  test("requests high priority for every notification across batches", async () => {
+    const requests: Record<string, unknown>[][] = [];
+    const sendRequest: typeof fetch = async (_url, init) => {
+      const messages = JSON.parse(String(init?.body)) as Record<string, unknown>[];
+      requests.push(messages);
+      return new Response(
+        JSON.stringify({ data: messages.map(() => ({ status: "ok", id: "ticket" })) }),
+      );
+    };
+    const service = new PushService({
+      logger: pino({ level: "silent" }),
+      revokeToken: () => undefined,
+      sendRequest,
+    });
+    const tokens = Array.from({ length: 101 }, (_, index) => `ExponentPushToken[device-${index}]`);
+
+    await service.sendPush(tokens, {
+      title: "Agent finished",
+      body: "Done",
+      data: { agentId: "agent" },
+    });
+
+    expect(requests.map((batch) => batch.length)).toEqual([100, 1]);
+    expect(requests.flat()).toEqual(
+      tokens.map((token) => ({
+        to: token,
+        priority: "high",
+        title: "Agent finished",
+        body: "Done",
+        data: { agentId: "agent" },
+        sound: "default",
+      })),
     );
-
-    expect(messages).toEqual([
-      {
-        to: "ExponentPushToken[first]",
-        title: "任务已完成",
-        body: "耗时 2 分 13 秒",
-        sound: "default",
-      },
-      {
-        to: "ExponentPushToken[second]",
-        title: "任务已完成",
-        body: "耗时 2 分 13 秒",
-        sound: "default",
-      },
-    ]);
-  });
-
-  it("rejects an invalid duration instead of sending fallback content", () => {
-    expect(() =>
-      buildExpoPushMessages(["ExponentPushToken[test]"], {
-        kind: "task_completed",
-        durationMs: Number.NaN,
-      }),
-    ).toThrow("Push notification duration must be a finite non-negative number");
   });
 });

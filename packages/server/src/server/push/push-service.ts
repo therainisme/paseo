@@ -1,15 +1,18 @@
 import type pino from "pino";
 
-export interface TaskCompletedPushNotification {
-  kind: "task_completed";
-  durationMs: number;
+export interface PushPayload {
+  title: string;
+  body: string;
+  data?: Record<string, unknown>;
 }
 
 interface ExpoPushMessage {
   to: string;
   title: string;
   body: string;
-  sound: "default";
+  data?: Record<string, unknown>;
+  sound?: "default";
+  priority?: "default" | "normal" | "high";
 }
 
 interface ExpoPushTicket {
@@ -22,37 +25,6 @@ interface ExpoPushTicket {
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const MAX_BATCH_SIZE = 100;
 
-function formatDuration(durationMs: number): string {
-  const totalSeconds = Math.floor(durationMs / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const parts: string[] = [];
-
-  if (hours > 0) parts.push(`${hours} 小时`);
-  if (minutes > 0) parts.push(`${minutes} 分`);
-  if (seconds > 0 || parts.length === 0) parts.push(`${seconds} 秒`);
-
-  return parts.join(" ");
-}
-
-export function buildExpoPushMessages(
-  tokens: readonly string[],
-  notification: TaskCompletedPushNotification,
-): ExpoPushMessage[] {
-  if (!Number.isFinite(notification.durationMs) || notification.durationMs < 0) {
-    throw new Error("Push notification duration must be a finite non-negative number");
-  }
-
-  const body = `耗时 ${formatDuration(notification.durationMs)}`;
-  return tokens.map((token) => ({
-    to: token,
-    title: "任务已完成",
-    body,
-    sound: "default",
-  }));
-}
-
 /**
  * Service for sending Expo push notifications.
  * Handles batching and invalid token removal.
@@ -60,18 +32,34 @@ export function buildExpoPushMessages(
 export class PushService {
   private readonly logger: pino.Logger;
   private readonly revokeToken: (token: string) => void;
+  private readonly sendRequest: typeof fetch;
 
-  constructor(logger: pino.Logger, revokeToken: (token: string) => void) {
-    this.logger = logger.child({ component: "push-service" });
-    this.revokeToken = revokeToken;
+  constructor(options: {
+    logger: pino.Logger;
+    revokeToken: (token: string) => void;
+    sendRequest?: typeof fetch;
+  }) {
+    this.logger = options.logger.child({ component: "push-service" });
+    this.revokeToken = options.revokeToken;
+    this.sendRequest = options.sendRequest ?? fetch;
   }
 
-  async sendPush(tokens: string[], notification: TaskCompletedPushNotification): Promise<void> {
+  async sendPush(tokens: string[], payload: PushPayload): Promise<void> {
     if (tokens.length === 0) {
       return;
     }
 
-    const messages = buildExpoPushMessages(tokens, notification);
+    // Expo defaults to "normal" priority on Android, which FCM holds back while
+    // the device dozes, so notifications arrive minutes late. iOS already
+    // defaults to "high".
+    const messages: ExpoPushMessage[] = tokens.map((token) => ({
+      to: token,
+      title: payload.title,
+      body: payload.body,
+      data: payload.data,
+      sound: "default",
+      priority: "high",
+    }));
 
     // Batch tokens (max 100 per request per Expo limits)
     const batches: ExpoPushMessage[][] = [];
@@ -84,7 +72,7 @@ export class PushService {
 
   private async sendBatch(messages: ExpoPushMessage[]): Promise<void> {
     try {
-      const response = await fetch(EXPO_PUSH_URL, {
+      const response = await this.sendRequest(EXPO_PUSH_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

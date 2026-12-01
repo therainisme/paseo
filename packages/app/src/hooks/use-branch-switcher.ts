@@ -22,9 +22,10 @@ interface UseBranchSwitcherInput {
 
 interface UseBranchSwitcherResult {
   branchOptions: ComboboxOption[];
+  isLoadingBranches: boolean;
+  isFetchingBranches: boolean;
+  branchError: Error | null;
   isOpen: boolean;
-  isLoading: boolean;
-  error: Error | null;
   setIsOpen: (open: boolean) => void;
   handleBranchSelect: (branchId: string) => void;
   invalidateStashAndCheckout: () => Promise<void>;
@@ -189,9 +190,10 @@ export function useBranchSwitcher({
 
   return {
     branchOptions,
+    isLoadingBranches: branchSuggestionsQuery.isPending,
+    isFetchingBranches: branchSuggestionsQuery.isFetching,
+    branchError: branchSuggestionsQuery.error,
     isOpen,
-    isLoading: branchSuggestionsQuery.isLoading,
-    error: branchSuggestionsQuery.error,
     setIsOpen,
     handleBranchSelect,
     invalidateStashAndCheckout,
