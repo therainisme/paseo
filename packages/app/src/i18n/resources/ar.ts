@@ -2552,6 +2552,10 @@ export const ar: TranslationResources = {
     },
     notifications: {
       title: "الإشعارات",
+      previews: {
+        label: "إخراج الوكيل في إشعارات النظام",
+        description: "عند الإيقاف يقتصر نص الإشعار على ملخص لتجنب تسرب المحتوى على شاشة القفل",
+      },
       enabled: {
         label: "تفعيل الإشعارات",
         description: "تلقّي الإشعارات من الوكلاء والطرفيات والإضافات على هذا الجهاز",

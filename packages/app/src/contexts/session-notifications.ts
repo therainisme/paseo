@@ -165,8 +165,10 @@ export function deliverAgentAttentionOsNotification(input: {
     return false;
   }
 
-  // OS notifications outlive the session on the lock screen and paired wearables, keep only the redacted summary
-  const osNotification = redactAgentAttentionNotificationBody(notification);
+  // OS notifications outlive the session on the lock screen and paired wearables, redact the body unless previews are enabled
+  const osNotification = input.preferences.osNotificationPreviews
+    ? notification
+    : redactAgentAttentionNotificationBody(notification);
   void input.sendNotification({
     title: osNotification.title,
     body: osNotification.body,

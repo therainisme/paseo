@@ -2556,6 +2556,10 @@ export const ptBR: TranslationResources = {
     },
     notifications: {
       title: "Notificações",
+      previews: {
+        label: "Saída do agente nas notificações do sistema",
+        description: "Desativado, o corpo mostra apenas um resumo para evitar vazamentos na tela de bloqueio",
+      },
       enabled: {
         label: "Ativar notificações",
         description: "Receba notificações de agentes, terminais e plugins neste dispositivo",

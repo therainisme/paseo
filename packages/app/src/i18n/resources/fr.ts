@@ -2571,6 +2571,10 @@ export const fr: TranslationResources = {
     },
     notifications: {
       title: "Notifications",
+      previews: {
+        label: "Sortie de l'agent dans les notifications système",
+        description: "Désactivé, le corps ne contient qu'un résumé pour éviter les fuites sur l'écran verrouillé",
+      },
       enabled: {
         label: "Activer les notifications",
         description: "Recevoir les notifications des agents, terminaux et plugins sur cet appareil",

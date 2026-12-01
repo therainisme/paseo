@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export interface NotificationPreferences {
   enabled: boolean;
+  /** Include agent output in OS notification bodies, off keeps them title-only */
+  osNotificationPreviews?: boolean;
   events: {
     agentPermission: boolean;
     agentError: boolean;
@@ -30,6 +32,7 @@ export const NotificationPluginsPreferencesSchema = z.object({
 
 export const NotificationPreferencesSchema = z.object({
   enabled: z.boolean().optional(),
+  osNotificationPreviews: z.boolean().optional(),
   events: NotificationEventsPreferencesSchema.optional(),
   plugins: NotificationPluginsPreferencesSchema.optional(),
 });
@@ -38,6 +41,7 @@ export type NotificationPreferencesInput = z.infer<typeof NotificationPreference
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   enabled: true,
+  osNotificationPreviews: false,
   events: {
     agentPermission: true,
     agentError: true,
@@ -60,6 +64,7 @@ export function normalizeNotificationPreferences(raw?: unknown): NotificationPre
   if (!raw || typeof raw !== "object") {
     return {
       enabled: DEFAULT_NOTIFICATION_PREFERENCES.enabled,
+      osNotificationPreviews: DEFAULT_NOTIFICATION_PREFERENCES.osNotificationPreviews ?? false,
       events: { ...DEFAULT_NOTIFICATION_PREFERENCES.events },
       plugins: {
         enabled: DEFAULT_NOTIFICATION_PREFERENCES.plugins.enabled,
@@ -70,6 +75,7 @@ export function normalizeNotificationPreferences(raw?: unknown): NotificationPre
 
   const candidate = raw as {
     enabled?: unknown;
+    osNotificationPreviews?: unknown;
     events?: unknown;
     plugins?: unknown;
   };
@@ -98,6 +104,10 @@ export function normalizeNotificationPreferences(raw?: unknown): NotificationPre
       typeof candidate.enabled === "boolean"
         ? candidate.enabled
         : DEFAULT_NOTIFICATION_PREFERENCES.enabled,
+    osNotificationPreviews:
+      typeof candidate.osNotificationPreviews === "boolean"
+        ? candidate.osNotificationPreviews
+        : false,
     events: {
       agentPermission:
         typeof eventsCandidate.agentPermission === "boolean"

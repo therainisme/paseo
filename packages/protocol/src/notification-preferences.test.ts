@@ -11,6 +11,7 @@ describe("notification-preferences", () => {
   it("defines default preferences with master, permission, error, terminalNeedsInput, and plugins on, and finished events off", () => {
     expect(DEFAULT_NOTIFICATION_PREFERENCES).toEqual({
       enabled: true,
+      osNotificationPreviews: false,
       events: {
         agentPermission: true,
         agentError: true,
@@ -46,6 +47,7 @@ describe("notification-preferences", () => {
 
     expect(normalized).toEqual({
       enabled: false,
+      osNotificationPreviews: false,
       events: {
         agentPermission: true,
         agentError: true,

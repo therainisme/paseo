@@ -2541,6 +2541,10 @@ export const ja: TranslationResources = {
     },
     notifications: {
       title: "通知",
+      previews: {
+        label: "OS 通知にエージェント出力を表示",
+        description: "オフにすると通知本文は概要のみになり、ロック画面や時計での漏えいを防ぎます",
+      },
       enabled: {
         label: "通知を有効にする",
         description: "このデバイスでエージェント、ターミナル、プラグインからの通知を受け取ります",

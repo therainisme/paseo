@@ -2584,6 +2584,10 @@ export const en = {
     },
     notifications: {
       title: "Notifications",
+      previews: {
+        label: "Agent output in OS notifications",
+        description: "Show agent output in notification bodies, off keeps them title-only",
+      },
       enabled: {
         label: "Enable notifications",
         description: "Receive notifications from agents, terminals, and plugins on this device",

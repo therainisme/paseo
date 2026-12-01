@@ -156,6 +156,18 @@ export function NotificationsSection() {
     [updateSettings],
   );
 
+  const handlePreviewsChange = useCallback(
+    (enabled: boolean) => {
+      void updateSettings((current) => ({
+        notifications: normalizeNotificationPreferences({
+          ...current.notifications,
+          osNotificationPreviews: enabled,
+        }),
+      }));
+    },
+    [updateSettings],
+  );
+
   const handleEventChange = useCallback(
     (eventKey: NotificationEventKey, enabled: boolean) => {
       void updateSettings((current) => ({
@@ -219,6 +231,23 @@ export function NotificationsSection() {
               onValueChange={handleMasterEnabledChange}
               accessibilityLabel={t("settings.notifications.enabled.label")}
               testID="notifications-master-switch"
+            />
+          </View>
+          <View style={[settingsStyles.row, settingsStyles.rowBorder]}>
+            <View style={settingsStyles.rowContent}>
+              <Text style={settingsStyles.rowTitle}>
+                {t("settings.notifications.previews.label")}
+              </Text>
+              <Text style={settingsStyles.rowHint}>
+                {t("settings.notifications.previews.description")}
+              </Text>
+            </View>
+            <Switch
+              value={preferences.osNotificationPreviews === true}
+              onValueChange={handlePreviewsChange}
+              disabled={!preferences.enabled}
+              accessibilityLabel={t("settings.notifications.previews.label")}
+              testID="notifications-previews-switch"
             />
           </View>
         </View>

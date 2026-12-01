@@ -2492,6 +2492,10 @@ export const zhCN: TranslationResources = {
     },
     notifications: {
       title: "通知",
+      previews: {
+        label: "OS 通知显示 agent 输出",
+        description: "关闭时通知正文只显示摘要，避免锁屏和手表上泄露对话内容",
+      },
       enabled: {
         label: "启用通知",
         description: "在此设备上接收来自智能体、终端和插件的通知",
