@@ -2574,7 +2574,8 @@ export const es: TranslationResources = {
       title: "Notificaciones",
       previews: {
         label: "Salida del agente en las notificaciones del sistema",
-        description: "Desactivado, el cuerpo muestra solo un resumen para evitar fugas en la pantalla de bloqueo",
+        description:
+          "Desactivado, el cuerpo muestra solo un resumen para evitar fugas en la pantalla de bloqueo",
       },
       enabled: {
         label: "Activar notificaciones",

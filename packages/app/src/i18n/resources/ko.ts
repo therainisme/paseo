@@ -2530,7 +2530,8 @@ export const ko: TranslationResources = {
       title: "알림",
       previews: {
         label: "OS 알림에 에이전트 출력 표시",
-        description: "끄면 알림 본문에 요약만 표시되어 잠금 화면과 시계에서 내용이 노출되지 않습니다",
+        description:
+          "끄면 알림 본문에 요약만 표시되어 잠금 화면과 시계에서 내용이 노출되지 않습니다",
       },
       enabled: {
         label: "알림 사용",

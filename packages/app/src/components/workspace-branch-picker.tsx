@@ -76,23 +76,18 @@ export function WorkspaceBranchPicker({
   const isConnected = useHostRuntimeIsConnected(request.serverId);
   const toast = useToast();
   const queryClient = useQueryClient();
-  const {
-    branchOptions,
-    isLoadingBranches,
-    branchError,
-    setIsOpen,
-    handleBranchSelect,
-  } = useBranchSwitcher({
-    client,
-    normalizedServerId: request.serverId,
-    normalizedWorkspaceId: request.workspaceId,
-    workspaceDirectory: request.workspaceDirectory,
-    currentBranchName: request.currentBranch,
-    isGitCheckout: true,
-    isConnected,
-    toast,
-    queryClient,
-  });
+  const { branchOptions, isLoadingBranches, branchError, setIsOpen, handleBranchSelect } =
+    useBranchSwitcher({
+      client,
+      normalizedServerId: request.serverId,
+      normalizedWorkspaceId: request.workspaceId,
+      workspaceDirectory: request.workspaceDirectory,
+      currentBranchName: request.currentBranch,
+      isGitCheckout: true,
+      isConnected,
+      toast,
+      queryClient,
+    });
 
   useEffect(() => {
     setIsOpen(true);

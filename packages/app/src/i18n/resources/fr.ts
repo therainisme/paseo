@@ -2573,7 +2573,8 @@ export const fr: TranslationResources = {
       title: "Notifications",
       previews: {
         label: "Sortie de l'agent dans les notifications système",
-        description: "Désactivé, le corps ne contient qu'un résumé pour éviter les fuites sur l'écran verrouillé",
+        description:
+          "Désactivé, le corps ne contient qu'un résumé pour éviter les fuites sur l'écran verrouillé",
       },
       enabled: {
         label: "Activer les notifications",
