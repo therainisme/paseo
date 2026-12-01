@@ -76,7 +76,13 @@ export function WorkspaceBranchPicker({
   const isConnected = useHostRuntimeIsConnected(request.serverId);
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { branchOptions, isLoading, error, setIsOpen, handleBranchSelect } = useBranchSwitcher({
+  const {
+    branchOptions,
+    isLoadingBranches,
+    branchError,
+    setIsOpen,
+    handleBranchSelect,
+  } = useBranchSwitcher({
     client,
     normalizedServerId: request.serverId,
     normalizedWorkspaceId: request.workspaceId,
@@ -104,8 +110,8 @@ export function WorkspaceBranchPicker({
     errorMessage = t("common.errors.daemonClientDisconnected");
   } else if (!client) {
     errorMessage = t("common.errors.daemonClientUnavailable");
-  } else if (error) {
-    errorMessage = error.message;
+  } else if (branchError) {
+    errorMessage = branchError.message;
   }
   const selectBranch = useCallback(
     (branch: string) => {
@@ -136,13 +142,13 @@ export function WorkspaceBranchPicker({
       snapPoints={SNAP_POINTS}
       testID="workspace-branch-picker"
     >
-      {isLoading ? (
+      {isLoadingBranches ? (
         <View style={styles.state}>
           <ThemedLoadingSpinner size="small" uniProps={foregroundMutedMapping} />
         </View>
       ) : null}
       {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
-      {!isLoading && !errorMessage && visibleBranches.length === 0 ? (
+      {!isLoadingBranches && !errorMessage && visibleBranches.length === 0 ? (
         <Text style={styles.empty}>{t("branchSwitcher.empty")}</Text>
       ) : null}
       <View style={styles.list}>

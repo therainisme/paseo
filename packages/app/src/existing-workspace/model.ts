@@ -1,8 +1,8 @@
-import type { CheckoutGetWorktreesResponse } from "@getpaseo/protocol/messages";
+import type { CheckoutWorktree } from "@getpaseo/protocol/messages";
 import { isOpenableProjectPath } from "@/components/project-picker-options";
 import { normalizeWorkspacePath } from "@/utils/workspace-identity";
 
-export type CheckoutWorktree = CheckoutGetWorktreesResponse["payload"]["worktrees"][number];
+export type { CheckoutWorktree };
 
 export interface ExistingWorkspacePathOption {
   id: string;
@@ -32,7 +32,7 @@ export function buildExistingWorkspacePathOptions(input: {
     if (
       normalizedQuery &&
       !worktree.path.toLocaleLowerCase().includes(normalizedQuery) &&
-      !worktree.branch?.toLocaleLowerCase().includes(normalizedQuery)
+      !worktree.branchName?.toLocaleLowerCase().includes(normalizedQuery)
     ) {
       continue;
     }

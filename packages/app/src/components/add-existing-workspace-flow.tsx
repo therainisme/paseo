@@ -51,7 +51,7 @@ function branchLabel(
   detachedLabel: string,
   directoryLabel: string,
 ): string {
-  if (option.worktree?.branch) return option.worktree.branch;
+  if (option.worktree?.branchName) return option.worktree.branchName;
   if (option.worktree) return detachedLabel;
   return directoryLabel;
 }
@@ -62,10 +62,8 @@ function selectedPathError(input: {
   candidateStatus: CheckoutStatus | undefined;
   notGitLabel: string;
   differentRepositoryLabel: string;
-  unavailableLabel: string;
 }): string | null {
   if (!input.option) return null;
-  if (input.option.worktree?.isPrunable) return input.unavailableLabel;
   if (input.candidateStatus?.error) return input.candidateStatus.error.message;
   if (input.candidateStatus && !input.candidateStatus.isGit) return input.notGitLabel;
   if (
@@ -114,11 +112,7 @@ function ExistingWorkspaceRow({
       : t("existingWorkspace.directory"),
   );
   let ownership: string | null = null;
-  if (option.worktree?.isPrunable) {
-    ownership = t("existingWorkspace.unavailable");
-  } else if (option.worktree?.isPaseoOwnedWorktree) {
-    ownership = t("existingWorkspace.paseoManaged");
-  } else if (option.worktree?.isMainCheckout) {
+  if (option.worktree?.containsCwd) {
     ownership = t("existingWorkspace.mainWorktree");
   } else if (option.worktree) {
     ownership = t("existingWorkspace.external");
@@ -267,12 +261,16 @@ export function AddExistingWorkspaceFlow({
     queryKey: ["checkoutWorktrees", selectedServerId, target?.sourceDirectory],
     queryFn: async () => {
       if (!client || !target) throw new Error(t("existingWorkspace.errors.hostDisconnected"));
-      const payload = await client.getCheckoutWorktrees(target.sourceDirectory);
-      if (payload.error) throw new Error(payload.error.message);
-      if (!payload.mainRepoRoot) {
+      const worktrees = await client.listCheckoutWorktrees(target.sourceDirectory);
+      const sourceStatus = await client.getCheckoutStatus(target.sourceDirectory);
+      if (!sourceStatus.isGit) {
         throw new Error(t("existingWorkspace.errors.notGit"));
       }
-      return payload;
+      const mainRepoRoot = sourceStatus.mainRepoRoot ?? sourceStatus.repoRoot;
+      if (!mainRepoRoot) {
+        throw new Error(t("existingWorkspace.errors.notGit"));
+      }
+      return { worktrees, mainRepoRoot };
     },
     enabled: queryEnabled,
     dataShape: "value",
@@ -334,11 +332,10 @@ export function AddExistingWorkspaceFlow({
     candidateStatus: candidateStatusQuery.data,
     notGitLabel: t("existingWorkspace.errors.notGit"),
     differentRepositoryLabel: t("existingWorkspace.errors.differentRepository"),
-    unavailableLabel: t("existingWorkspace.errors.prunable"),
   });
   const selectedStatus = candidateStatusQuery.data;
   const isMainWorktree = Boolean(
-    selectedOption?.worktree?.isMainCheckout ||
+    selectedOption?.worktree?.containsCwd ||
     (selectedStatus?.isGit &&
       existingWorkspacePathKey(selectedStatus.repoRoot) ===
         existingWorkspacePathKey(selectedStatus.mainRepoRoot ?? selectedStatus.repoRoot)),
@@ -510,7 +507,7 @@ export function AddExistingWorkspaceFlow({
               existingWorkspacePathKey(option.path) ===
               existingWorkspacePathKey(selectedOption?.path ?? "")
             }
-            disabled={isSubmitting || option.worktree?.isPrunable === true}
+            disabled={isSubmitting}
             onSelect={handleSelectOption}
           />
         ))}

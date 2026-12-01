@@ -8,12 +8,10 @@ import {
 
 const worktree: CheckoutWorktree = {
   path: "/worktrees/auth/packages/app",
-  worktreeRoot: "/worktrees/auth",
-  branch: "feature/auth",
+  branchName: "feature/auth",
   head: "0123456789abcdef",
-  isMainCheckout: false,
-  isPaseoOwnedWorktree: false,
-  isPrunable: false,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  containsCwd: false,
 };
 
 describe("existing workspace picker model", () => {

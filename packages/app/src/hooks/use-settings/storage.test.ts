@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { DEFAULT_NOTIFICATION_PREFERENCES } from "@getpaseo/protocol/notification-preferences";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  normalizeNotificationPreferences,
+} from "@getpaseo/protocol/notification-preferences";
 import {
   APP_SETTINGS_KEY,
   APP_SETTINGS_QUERY_KEY,
@@ -883,17 +886,23 @@ describe("appearance settings", () => {
       }),
     });
 
-    expect((await loadAppSettingsFromStorage(deps)).osNotificationPreviews).toBe(false);
+    expect((await loadAppSettingsFromStorage(deps)).notifications.osNotificationPreviews).toBe(
+      false,
+    );
   });
 
   it("falls back to redacted notifications for an unrecognized preview value", async () => {
     const deps = makeDeps({
       storage: createInMemoryKeyValueStorage({
-        [APP_SETTINGS_KEY]: JSON.stringify({ osNotificationPreviews: "yes" }),
+        [APP_SETTINGS_KEY]: JSON.stringify({
+          notifications: { osNotificationPreviews: "yes" },
+        }),
       }),
     });
 
-    expect((await loadAppSettingsFromStorage(deps)).osNotificationPreviews).toBe(false);
+    expect((await loadAppSettingsFromStorage(deps)).notifications.osNotificationPreviews).toBe(
+      false,
+    );
   });
 
   it("round-trips an opt-in to notification previews", async () => {
@@ -901,11 +910,15 @@ describe("appearance settings", () => {
 
     await saveAppSettings({
       queryClient: new QueryClient(),
-      updates: { osNotificationPreviews: true },
+      updates: {
+        notifications: normalizeNotificationPreferences({ osNotificationPreviews: true }),
+      },
       deps,
     });
 
-    expect((await loadAppSettingsFromStorage(deps)).osNotificationPreviews).toBe(true);
+    expect((await loadAppSettingsFromStorage(deps)).notifications.osNotificationPreviews).toBe(
+      true,
+    );
   });
 
   it("migrates a switched-off checks row item to the hidden checks display", async () => {
@@ -1270,6 +1283,7 @@ describe("notification preferences storage", () => {
         enabled: true,
         muted: ["ci-bot", "deploy-bot"],
       },
+      osNotificationPreviews: false,
     };
 
     await saveAppSettings({ queryClient, deps, updates: { notifications } });
@@ -1308,6 +1322,7 @@ describe("notification preferences storage", () => {
         enabled: true,
         muted: ["alpha", "zeta"],
       },
+      osNotificationPreviews: false,
     });
   });
 });

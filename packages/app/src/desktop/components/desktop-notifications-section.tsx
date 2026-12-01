@@ -10,6 +10,7 @@ import { DesktopPermissionRow } from "@/desktop/components/desktop-permission-ro
 import { useDesktopPermissions } from "@/desktop/permissions/use-desktop-permissions";
 import { useDesktopSettings } from "@/desktop/settings/desktop-settings";
 import { useAppSettings } from "@/hooks/use-settings";
+import { normalizeNotificationPreferences } from "@getpaseo/protocol/notification-preferences";
 import { SettingsSection } from "@/components/settings/headings/settings-section";
 import { settingsStyles } from "@/styles/settings";
 
@@ -55,10 +56,13 @@ export function DesktopNotificationsSection({ title }: { title?: string } = {}) 
   }, [sendTestNotification]);
 
   const handleOsNotificationPreviewsChange = useCallback(
-    (osNotificationPreviews: boolean) => {
-      void updateAppSettings({ osNotificationPreviews }).catch(() => {
-        // useAppSettings logs the failure; nothing else to recover from here.
-      });
+    (enabled: boolean) => {
+      void updateAppSettings((current) => ({
+        notifications: normalizeNotificationPreferences({
+          ...current.notifications,
+          osNotificationPreviews: enabled,
+        }),
+      }));
     },
     [updateAppSettings],
   );
@@ -127,7 +131,7 @@ export function DesktopNotificationsSection({ title }: { title?: string } = {}) 
             <Text style={settingsStyles.rowHint}>{t("settings.notifications.osPreviewsHint")}</Text>
           </View>
           <Switch
-            value={appSettings.osNotificationPreviews}
+            value={appSettings.notifications.osNotificationPreviews === true}
             onValueChange={handleOsNotificationPreviewsChange}
             accessibilityLabel={t("settings.notifications.osPreviews")}
             testID="desktop-notifications-os-previews-switch"
