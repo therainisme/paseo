@@ -1422,7 +1422,7 @@ export async function setCheckoutBaseBranch(input: {
       acceptExitCodes: [0, 1],
     });
     if (valid.exitCode !== 0 || !(await doesGitRefExist(input.cwd, candidate))) continue;
-    const worktreeRoot = await getWorktreeRoot(input.cwd);
+    const worktreeRoot = await getGitWorktreeRoot(input.cwd);
     if (!worktreeRoot) throw new NotGitRepoError(input.cwd);
     await setPaseoWorktreeBaseRef({ worktreeRoot, baseRef: candidate });
     return candidate;

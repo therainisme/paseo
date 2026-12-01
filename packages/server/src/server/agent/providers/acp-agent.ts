@@ -488,6 +488,58 @@ export type ACPCatalogModelResolver = (
   context: ACPCatalogModelResolverContext,
 ) => Promise<AgentModelDefinition[]>;
 
+/**
+ * Some agents only expose the selected model's thinking levels, so models without
+ * reasoning metadata would otherwise inherit the probe session's default options.
+ * Reuse that session to read each model's real options.
+ */
+export async function resolvePerModelThinkingOptions({
+  connection,
+  sessionId,
+  models,
+  configOptions,
+  runRequest,
+  transformConfigOptions,
+  logger,
+  provider,
+}: ACPCatalogModelResolverContext): Promise<AgentModelDefinition[]> {
+  if (models.length <= 1) {
+    return models;
+  }
+  const modelOption = findSelectConfigOption({ configOptions, category: "model" });
+  if (!modelOption || !findSelectConfigOption({ configOptions, category: "thought_level" })) {
+    return models;
+  }
+
+  const resolved: AgentModelDefinition[] = [];
+  for (const model of models) {
+    try {
+      const response = await runRequest(() =>
+        connection.setSessionConfigOption({
+          sessionId,
+          configId: modelOption.id,
+          value: model.id,
+        }),
+      );
+      const modelConfigOptions = transformConfigOptions(response.configOptions ?? []);
+      const thinkingOptions = deriveSelectorOptions(modelConfigOptions, "thought_level");
+      resolved.push({
+        ...model,
+        thinkingOptions: thinkingOptions.length > 0 ? thinkingOptions : undefined,
+        defaultThinkingOptionId:
+          thinkingOptions.find((option) => option.isDefault)?.id ?? undefined,
+      });
+    } catch (error) {
+      logger.warn(
+        { modelId: model.id, error: toDiagnosticErrorMessage(error) },
+        `${provider} catalog probe could not resolve thinking options for model "${model.id}"; keeping its default options`,
+      );
+      resolved.push(model);
+    }
+  }
+  return resolved;
+}
+
 interface ACPAgentClientOptions {
   provider: string;
   // Provider id usage sources match a session against; ACP sessions without one report no usage.

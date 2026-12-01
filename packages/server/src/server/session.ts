@@ -3504,8 +3504,6 @@ export class Session {
         return this.delivery.release(msg.subscriptionId);
       case "checkout_status_request":
         return this.checkoutSession.handleStatusRequest(msg);
-      case "checkout.get_worktrees.request":
-        return this.checkoutSession.handleGetWorktreesRequest(msg);
       case "checkout.commits.list.request":
         return this.checkoutSession.handleCommitsListRequest(msg);
       case "checkout.worktrees.list.request":
