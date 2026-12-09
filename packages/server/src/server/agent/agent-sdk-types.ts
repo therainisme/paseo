@@ -459,6 +459,11 @@ export type AgentStreamEvent =
       metrics?: AgentMetric[];
     }
   | { type: "usage_updated"; provider: AgentProvider; usage: AgentUsage; turnId?: string }
+  | {
+      type: "decode_updated";
+      provider: AgentProvider;
+      decodeTokensPerSecond: number | null;
+    }
   /** Full replacement of the metrics shown for the session. An empty list clears them. */
   | { type: "session_metrics_updated"; provider: AgentProvider; metrics: AgentMetric[] }
   | {

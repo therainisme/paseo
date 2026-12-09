@@ -117,7 +117,14 @@ import type {
   PiThinkingLevel,
 } from "./rpc-types.js";
 import { PiUsagePoller, type PiUsagePollScheduler } from "./usage-poller.js";
-import { PiFirstTokenTimer, piReplyStep, piSessionMetrics } from "./metrics.js";
+import {
+  PiDecodeMeter,
+  PiFirstTokenTimer,
+  piDecodeMetric,
+  piReplyStep,
+  piSessionMetrics,
+  piStreamOutput,
+} from "./metrics.js";
 import { type MeasuredStep, measuredTurnMetrics, TurnMeter } from "../turn-metrics.js";
 import { createSessionMetricsReporter } from "../metrics.js";
 import {
@@ -1225,6 +1232,9 @@ export class PiRpcAgentSession implements AgentSession {
   private readonly usagePoller: PiUsagePoller;
   private readonly turnMeter = new TurnMeter();
   private readonly firstToken = new PiFirstTokenTimer();
+  private readonly decodeMeter = new PiDecodeMeter();
+  private decodeReportTimer: ReturnType<typeof setInterval> | null = null;
+  private lastDecodeTokensPerSecond: number | null = null;
   private lastReply: MeasuredStep | null = null;
   private readonly reportSessionMetrics = createSessionMetricsReporter((metrics) =>
     this.emit({ type: "session_metrics_updated", provider: this.provider, metrics }),
@@ -1325,6 +1335,7 @@ export class PiRpcAgentSession implements AgentSession {
     const turnId = randomUUID();
     this.activeTurnId = turnId;
     this.turnMeter.begin(Date.now());
+    this.startDecodeReporting();
     this.usagePoller.startTurn();
     this.activeClientMessageId = options?.clientMessageId ?? null;
     this.activeAssistantMessageId = null;
@@ -1390,6 +1401,7 @@ export class PiRpcAgentSession implements AgentSession {
         }
         this.flushActiveAssistantContent(turnId);
         this.usagePoller.stopTurn();
+        this.finishDecodeReporting();
         this.activeTurnId = null;
         this.activeClientMessageId = null;
         this.activeTurnStarted = false;
@@ -1609,6 +1621,7 @@ export class PiRpcAgentSession implements AgentSession {
       if (terminalError) {
         this.flushActiveAssistantContent(turnId);
         this.usagePoller.stopTurn();
+        this.finishDecodeReporting();
         this.activeTurnId = null;
         this.activeClientMessageId = null;
         this.activeTurnStarted = false;
@@ -1635,6 +1648,7 @@ export class PiRpcAgentSession implements AgentSession {
     ) {
       this.flushActiveAssistantContent(turnId);
       this.usagePoller.stopTurn();
+      this.finishDecodeReporting();
       this.activeTurnId = null;
       this.activeClientMessageId = null;
       this.activeTurnStarted = false;
@@ -1722,6 +1736,7 @@ export class PiRpcAgentSession implements AgentSession {
     this.closeController.abort();
     this.extensionHost.close();
     this.usagePoller.close();
+    this.stopDecodeReporting();
     try {
       await this.runtimeSession.close();
     } finally {
@@ -2320,6 +2335,7 @@ export class PiRpcAgentSession implements AgentSession {
     const turnId = this.currentTurnIdForEvent();
     this.flushActiveAssistantContent(turnId);
     this.usagePoller.stopTurn();
+    this.finishDecodeReporting();
     this.activeTurnId = null;
     this.activeClientMessageId = null;
     this.activeAssistantMessageId = null;
@@ -2365,6 +2381,7 @@ export class PiRpcAgentSession implements AgentSession {
         return;
       case "turn_start":
         this.firstToken.requestSent(Date.now());
+        this.startDecodeReporting();
         this.activeTurnStarted = true;
         this.claimAutonomousTurnId();
         this.clearNoTurnBuffers();
@@ -2573,7 +2590,10 @@ export class PiRpcAgentSession implements AgentSession {
     if (event.message && event.message.role !== "assistant") {
       return;
     }
-    this.firstToken.replyUpdated(event.assistantMessageEvent, Date.now());
+    const now = Date.now();
+    const decodeStarted = this.firstToken.replyUpdated(event.assistantMessageEvent, now);
+    this.decodeMeter.replyUpdated(piStreamOutput(event), decodeStarted, now);
+    if (decodeStarted) this.reportDecodeTokensPerSecond();
     const message = event.message?.role === "assistant" ? event.message : undefined;
     this.emitMessageContentChunks(
       this.activeAssistantContent.update(event.assistantMessageEvent),
@@ -2619,6 +2639,34 @@ export class PiRpcAgentSession implements AgentSession {
     }
   }
 
+  private startDecodeReporting(): void {
+    if (this.decodeReportTimer !== null) return;
+    this.decodeMeter.reset();
+    this.lastDecodeTokensPerSecond = null;
+    this.decodeReportTimer = setInterval(() => {
+      this.reportDecodeTokensPerSecond();
+    }, 1_000);
+  }
+
+  private reportDecodeTokensPerSecond(): void {
+    const decodeTokensPerSecond = this.decodeMeter.tokensPerSecond(Date.now());
+    if (decodeTokensPerSecond === this.lastDecodeTokensPerSecond) return;
+    this.lastDecodeTokensPerSecond = decodeTokensPerSecond;
+    this.emit({ type: "decode_updated", provider: this.provider, decodeTokensPerSecond });
+  }
+
+  private stopDecodeReporting(): void {
+    if (this.decodeReportTimer !== null) clearInterval(this.decodeReportTimer);
+    this.decodeReportTimer = null;
+  }
+
+  private finishDecodeReporting(): void {
+    this.stopDecodeReporting();
+    if (this.lastDecodeTokensPerSecond === null) return;
+    this.lastDecodeTokensPerSecond = null;
+    this.emit({ type: "decode_updated", provider: this.provider, decodeTokensPerSecond: null });
+  }
+
   private handleMessageStart(
     event: Extract<PiAgentSessionEvent, { type: "message_start" }>,
     turnId: string | undefined,
@@ -2628,6 +2676,7 @@ export class PiRpcAgentSession implements AgentSession {
       this.activeAssistantMessageId = event.message.responseId || null;
       this.activeAssistantContent.reset();
       this.firstToken.replyStarted(Date.now());
+      this.decodeMeter.replyStarted();
     }
   }
 
@@ -2638,9 +2687,12 @@ export class PiRpcAgentSession implements AgentSession {
     if (event.message.role === "assistant") {
       this.flushActiveAssistantContent(turnId, event.message.responseId);
       this.activeAssistantMessageId = null;
+      const now = Date.now();
       const step = piReplyStep(event.message, this.firstToken.replyEnded());
+      this.decodeMeter.replyEnded(step?.tokens?.output, now);
+      this.reportDecodeTokensPerSecond();
       if (step) {
-        this.turnMeter.step(step, Date.now());
+        this.turnMeter.step(step, now);
         this.lastReply = step;
       }
       return;
@@ -2734,6 +2786,8 @@ export class PiRpcAgentSession implements AgentSession {
     this.clearNoTurnBuffers();
     const measured = this.turnMeter.finish(Date.now());
     this.turnMeter.reset();
+    const decodeTokensPerSecond = this.decodeMeter.tokensPerSecond(Date.now());
+    this.finishDecodeReporting();
     if (typeof errorMessage === "string" && errorMessage.length > 0) {
       this.usagePoller.stopTurn();
       this.emit({
@@ -2749,7 +2803,7 @@ export class PiRpcAgentSession implements AgentSession {
       type: "turn_completed",
       provider: this.provider,
       turnId,
-      metrics: measuredTurnMetrics(measured),
+      metrics: [...measuredTurnMetrics(measured), ...piDecodeMetric(decodeTokensPerSecond)],
     });
     void this.refreshAfterTurn(finalUsage);
   }

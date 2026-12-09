@@ -47,13 +47,18 @@ export function formatTokenPair(input: number, output: number): string {
   return `${formatMetricTokens(input)} ↑ · ${formatMetricTokens(output)} ↓`;
 }
 
-/** Rates above the plausibility cap come from a bad timestamp, not a fast model. */
-export function formatMetricRate(tokensPerSecond: number): string | null {
+export function roundMetricRate(tokensPerSecond: number): number | null {
   if (!Number.isFinite(tokensPerSecond) || tokensPerSecond > MAX_PLAUSIBLE_TOKENS_PER_SECOND) {
     return null;
   }
   const rounded = Math.round(tokensPerSecond);
-  return rounded > 0 ? `~${rounded} tok/s` : null;
+  return rounded > 0 ? rounded : null;
+}
+
+/** 速率超过合理上限说明时间戳异常 */
+export function formatMetricRate(tokensPerSecond: number): string | null {
+  const rounded = roundMetricRate(tokensPerSecond);
+  return rounded === null ? null : `~${rounded} tok/s`;
 }
 
 export function formatMetricCost(usd: number): string | null {

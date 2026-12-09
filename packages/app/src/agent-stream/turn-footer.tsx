@@ -12,6 +12,7 @@ import {
 import { resolveAssistantTurnForkBoundary, type AssistantTurnForkBoundary } from "./turn-boundary";
 import {
   AssistantTurnFooter,
+  DecodeRate,
   LiveElapsed,
   STREAM_METADATA_FONT_SIZE,
   type AssistantForkTarget,
@@ -20,6 +21,7 @@ import type { TurnFooterHost } from "./layout";
 import { AssistantForkMenu } from "@/components/assistant-fork-menu";
 import { SyncedLoader } from "@/components/synced-loader";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { useSessionStore } from "@/stores/session-store";
 
 const ThemedSyncedLoader = withUnistyles(SyncedLoader);
 const workingIndicatorColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
@@ -48,6 +50,8 @@ export type InFlightTurnForkHandler = (target: AssistantForkTarget) => Promise<v
 
 export const TurnFooter = memo(function TurnFooter({
   isRunning,
+  serverId,
+  agentId,
   inFlightTurnStartedAt,
   host,
   strategy,
@@ -56,6 +60,8 @@ export const TurnFooter = memo(function TurnFooter({
   onForkInFlightTurn,
 }: {
   isRunning: boolean;
+  serverId: string;
+  agentId: string;
   inFlightTurnStartedAt: Date | null;
   host: TurnFooterHost | null;
   strategy: TurnContentStrategy;
@@ -67,6 +73,8 @@ export const TurnFooter = memo(function TurnFooter({
     return (
       <TurnFooterRow>
         <RunningTurnFooter
+          serverId={serverId}
+          agentId={agentId}
           inFlightTurnStartedAt={inFlightTurnStartedAt}
           onForkInFlightTurn={onForkInFlightTurn}
         />
@@ -121,21 +129,42 @@ export const CompletedTurnFooterRow = memo(function CompletedTurnFooterRow({
   );
 });
 
+function LiveDecodeRate({ serverId, agentId }: { serverId: string; agentId: string }) {
+  const selector = useCallback(
+    (state: ReturnType<typeof useSessionStore.getState>) => {
+      const agent = state.sessions[serverId]?.agents?.get(agentId);
+      if (agent?.provider !== "pi") return null;
+      return agent.decodeTokensPerSecond ?? null;
+    },
+    [serverId, agentId],
+  );
+  const decodeTokensPerSecond = useSessionStore(selector);
+  if (decodeTokensPerSecond === null) return null;
+  return <DecodeRate value={`${decodeTokensPerSecond} tok/s`} testID="turn-decode-rate" />;
+}
+
 const WorkingIndicator = memo(function WorkingIndicator({
+  serverId,
+  agentId,
   inFlightTurnStartedAt = null,
   onForkInFlightTurn,
 }: {
+  serverId: string;
+  agentId: string;
   inFlightTurnStartedAt?: Date | null;
   onForkInFlightTurn?: InFlightTurnForkHandler;
 }) {
   const active = useRetainedPanelActive();
   return (
     <View style={stylesheet.turnFooterContent}>
-      <View style={stylesheet.workingLoader}>
-        <ThemedSyncedLoader size={14} uniProps={workingIndicatorColorMapping} />
+      <View style={stylesheet.workingActions}>
+        <View style={stylesheet.workingLoader}>
+          <ThemedSyncedLoader size={14} uniProps={workingIndicatorColorMapping} />
+        </View>
+        {/* Match the completed-turn footer: actions precede timing metadata. */}
+        {onForkInFlightTurn ? <AssistantForkMenu onFork={onForkInFlightTurn} /> : null}
       </View>
-      {/* Match the completed-turn footer: actions precede timing metadata. */}
-      {onForkInFlightTurn ? <AssistantForkMenu onFork={onForkInFlightTurn} /> : null}
+      <LiveDecodeRate serverId={serverId} agentId={agentId} />
       {inFlightTurnStartedAt ? (
         <LiveElapsed
           startedAt={inFlightTurnStartedAt}
@@ -149,15 +178,21 @@ const WorkingIndicator = memo(function WorkingIndicator({
 });
 
 function RunningTurnFooter({
+  serverId,
+  agentId,
   inFlightTurnStartedAt,
   onForkInFlightTurn,
 }: {
+  serverId: string;
+  agentId: string;
   inFlightTurnStartedAt: Date | null;
   onForkInFlightTurn?: InFlightTurnForkHandler;
 }) {
   return (
     <View style={stylesheet.turnFooterSlot} testID="turn-working-indicator">
       <WorkingIndicator
+        serverId={serverId}
+        agentId={agentId}
         inFlightTurnStartedAt={inFlightTurnStartedAt}
         onForkInFlightTurn={onForkInFlightTurn}
       />
@@ -253,11 +288,17 @@ const stylesheet = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
-    gap: theme.spacing[3],
+    gap: theme.spacing[2],
+  },
+  workingActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
   },
   workingElapsed: {
     color: theme.colors.foregroundMuted,
     fontSize: STREAM_METADATA_FONT_SIZE,
+    lineHeight: 16,
     fontVariant: ["tabular-nums"],
   },
   workingLoader: {

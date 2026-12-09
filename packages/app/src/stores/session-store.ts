@@ -95,6 +95,7 @@ export interface Agent {
   runtimeInfo?: AgentRuntimeInfo;
   usageScopeKey?: string;
   lastUsage?: AgentUsage;
+  decodeTokensPerSecond?: number;
   /** What the provider reports about the session, as label and value rows. */
   sessionMetrics?: AgentMetric[];
   lastError?: string | null;

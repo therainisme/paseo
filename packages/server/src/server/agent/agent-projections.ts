@@ -169,6 +169,9 @@ export function toAgentPayload(
     archivedAt: options?.archivedAt ?? null,
     ...visibilityFlags(agent),
     ...projectSessionMetrics(agent.sessionMetrics),
+    ...(agent.decodeTokensPerSecond !== undefined
+      ? { decodeTokensPerSecond: agent.decodeTokensPerSecond }
+      : {}),
   };
 
   const usageScopeKey = projectUsageScopeKey(agent);

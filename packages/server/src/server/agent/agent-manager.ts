@@ -728,6 +728,7 @@ interface ManagedAgentBase {
   activeTurnId: string | null;
   activeTurnStartedAt: Date | null;
   lastUsage?: AgentUsage;
+  decodeTokensPerSecond?: number;
   /** Provider-owned session metrics, replaced whole on every provider update. */
   sessionMetrics?: AgentMetric[];
   lastError?: string;
@@ -859,7 +860,9 @@ function streamEventRecordsActivity({
 }): boolean {
   // A reopened runtime can announce its thread and replay its token count without a turn.
   return (
-    event.type !== "thread_started" && (event.type !== "usage_updated" || lifecycle === "running")
+    event.type !== "thread_started" &&
+    event.type !== "decode_updated" &&
+    (event.type !== "usage_updated" || lifecycle === "running")
   );
 }
 
@@ -7137,6 +7140,17 @@ export class AgentManager {
     );
   }
 
+  private onStreamDecodeUpdated(params: {
+    agent: ActiveManagedAgent;
+    event: Extract<AgentStreamEvent, { type: "decode_updated" }>;
+    flags: StreamEventFlags;
+  }): void {
+    const { agent, event, flags } = params;
+    agent.decodeTokensPerSecond = event.decodeTokensPerSecond ?? undefined;
+    flags.shouldDispatchEvent = false;
+    this.emitState(agent);
+  }
+
   private onStreamOptionsChanged(params: {
     agent: ActiveManagedAgent;
     patch: ProviderOptionsPatch;
@@ -7201,6 +7215,9 @@ export class AgentManager {
       case "usage_updated":
         agent.lastUsage = event.usage;
         this.emitState(agent);
+        return undefined;
+      case "decode_updated":
+        this.onStreamDecodeUpdated({ agent, event, flags });
         return undefined;
       case "session_metrics_updated":
         // Clients read these from the agent snapshot; the event itself is not on the wire.

@@ -65,6 +65,7 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import CircleDot from "lucide-react-native/icons/circle-dot";
 import Copy from "lucide-react-native/icons/copy";
 import FileSymlink from "lucide-react-native/icons/file-symlink";
+import Gauge from "lucide-react-native/icons/gauge";
 import Info from "lucide-react-native/icons/info";
 import MicVocal from "lucide-react-native/icons/mic-vocal";
 import Plus from "lucide-react-native/icons/plus";
@@ -146,6 +147,7 @@ function useDisableOuterSpacing(disableOuterSpacing: boolean | undefined) {
 
 const ThemedMicVocal = withUnistyles(MicVocal);
 const ThemedFileSymlinkIcon = withUnistyles(FileSymlink);
+const ThemedGauge = withUnistyles(Gauge);
 const ThemedTriangleAlertIcon = withUnistyles(TriangleAlertIcon);
 const ThemedChevronRightIcon = withUnistyles(ChevronRight);
 const ThemedNotificationInfo = withUnistyles(Info);
@@ -611,6 +613,74 @@ export const UserMessage = memo(function UserMessage({
   );
 });
 
+const decodeRateStylesheet = StyleSheet.create((theme) => ({
+  container: {
+    height: 24,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
+  },
+  value: {
+    color: theme.colors.foregroundMuted,
+    fontSize: STREAM_METADATA_FONT_SIZE,
+    lineHeight: 16,
+    fontVariant: ["tabular-nums"],
+  },
+}));
+
+export const DecodeRate = memo(function DecodeRate({
+  value,
+  testID,
+}: {
+  value: string;
+  testID?: string;
+}) {
+  return (
+    <View style={decodeRateStylesheet.container}>
+      <ThemedGauge size={ICON_SIZE.md} uniProps={foregroundMutedColorMapping} />
+      <Text style={decodeRateStylesheet.value} testID={testID}>
+        {value}
+      </Text>
+    </View>
+  );
+});
+
+function splitTurnFooterMetrics(metrics: AgentMetric[] | undefined): {
+  decode?: AgentMetric;
+  stats?: AgentMetric[];
+} {
+  if (metrics === undefined) return {};
+  return {
+    decode: metrics.find((metric) => metric.label === "Decode"),
+    stats: metrics.filter((metric) => metric.label !== "Decode"),
+  };
+}
+
+function AssistantTurnFooterActions({
+  getContent,
+  onFork,
+  metrics,
+}: {
+  getContent?: () => string;
+  onFork?: (target: AssistantForkTarget) => Promise<void> | void;
+  metrics?: AgentMetric[];
+}) {
+  const hasMetrics = metrics !== undefined && metrics.length > 0;
+  if (!getContent && !onFork && !hasMetrics) return null;
+  return (
+    <View style={assistantTurnFooterStylesheet.actions}>
+      {getContent ? (
+        <TurnCopyButton
+          getContent={getContent}
+          containerStyle={assistantTurnFooterStylesheet.copyButton}
+        />
+      ) : null}
+      {onFork ? <AssistantForkMenu onFork={onFork} /> : null}
+      {hasMetrics ? <TurnMetricsButton metrics={metrics} /> : null}
+    </View>
+  );
+}
+
 interface AssistantTurnFooterProps {
   getContent?: () => string;
   completedAt?: Date;
@@ -626,7 +696,7 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
     minWidth: 0,
     minHeight: 24,
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: theme.spacing[2],
   },
   actions: {
@@ -644,7 +714,7 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
   },
   labelButton: {
     flex: 1,
-    minHeight: 24,
+    height: 24,
     flexDirection: "row",
     alignItems: "center",
     minWidth: 0,
@@ -654,6 +724,7 @@ const assistantTurnFooterStylesheet = StyleSheet.create((theme) => ({
     flexShrink: 0,
     color: theme.colors.foregroundMuted,
     fontSize: STREAM_METADATA_FONT_SIZE,
+    lineHeight: 16,
     // React Native Web preserves trailing spaces at line wraps by default.
     ...(isWeb ? { whiteSpace: "normal" } : {}),
   },
@@ -721,28 +792,17 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
       revealTimerRef.current = null;
     }, TIMESTAMP_REVEAL_MS);
   }, [canSwap, finePointer]);
-  const handleFork = useCallback(
-    (target: AssistantForkTarget) => {
-      return onFork?.(target);
-    },
-    [onFork],
-  );
-  const canFork = Boolean(onFork);
-  const hasMetrics = metrics !== undefined && metrics.length > 0;
+  const footerMetrics = useMemo(() => splitTurnFooterMetrics(metrics), [metrics]);
 
   return (
     <View style={assistantTurnFooterStylesheet.container}>
-      {getContent || canFork || hasMetrics ? (
-        <View style={assistantTurnFooterStylesheet.actions}>
-          {getContent ? (
-            <TurnCopyButton
-              getContent={getContent}
-              containerStyle={assistantTurnFooterStylesheet.copyButton}
-            />
-          ) : null}
-          {canFork ? <AssistantForkMenu onFork={handleFork} /> : null}
-          {hasMetrics ? <TurnMetricsButton metrics={metrics} /> : null}
-        </View>
+      <AssistantTurnFooterActions
+        getContent={getContent}
+        onFork={onFork}
+        metrics={footerMetrics.stats}
+      />
+      {footerMetrics.decode ? (
+        <DecodeRate value={footerMetrics.decode.value} testID="turn-decode-rate" />
       ) : null}
       {primaryLabel ? (
         <Pressable

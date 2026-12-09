@@ -4,7 +4,14 @@ import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import type { AgentMetric, AgentStreamEvent } from "../../agent-sdk-types.js";
 import { PiRpcAgentClient } from "./agent.js";
-import { PiFirstTokenTimer, piReplyStep, piSessionMetrics } from "./metrics.js";
+import {
+  PiDecodeMeter,
+  PiFirstTokenTimer,
+  piDecodeMetric,
+  piReplyStep,
+  piSessionMetrics,
+  piStreamOutput,
+} from "./metrics.js";
 import type { PiAgentMessage } from "./rpc-types.js";
 import { FakePi } from "./test-utils/fake-pi.js";
 
@@ -63,6 +70,34 @@ function firstEvent<T extends AgentStreamEvent["type"]>(events: AgentStreamEvent
 function lastEvent<T extends AgentStreamEvent["type"]>(events: AgentStreamEvent[], type: T) {
   return events.findLast((event): event is StreamEvent<T> => event.type === type);
 }
+
+describe("Pi decode metrics", () => {
+  test("reads cumulative output from new and old streaming events", () => {
+    expect(piStreamOutput({ usage: { output: 42 } })).toBe(42);
+    expect(piStreamOutput({ message: reply() })).toBe(600);
+  });
+
+  test("averages output over decode time only", () => {
+    const meter = new PiDecodeMeter();
+    meter.replyStarted();
+    meter.replyUpdated(20, false, 1_000);
+    expect(meter.tokensPerSecond(3_000)).toBeNull();
+
+    meter.replyUpdated(20, true, 3_000);
+    meter.replyUpdated(100, false, 5_000);
+    expect(meter.tokensPerSecond(5_000)).toBe(50);
+    meter.replyEnded(100, 5_000);
+
+    meter.replyStarted();
+    expect(meter.tokensPerSecond(10_000)).toBe(50);
+    meter.replyUpdated(50, true, 10_000);
+    meter.replyUpdated(100, false, 11_000);
+    expect(meter.tokensPerSecond(11_000)).toBe(67);
+    expect(piDecodeMetric(meter.tokensPerSecond(11_000))).toEqual([
+      { label: "Decode", value: "67 tok/s" },
+    ]);
+  });
+});
 
 describe("Pi reply steps", () => {
   test("names the served model and thinking level, and ends when the response did", () => {
@@ -221,6 +256,7 @@ describe("Pi metrics through the session", () => {
       { label: "Tokens", value: "2.0K ↑ · 1.2K ↓" },
       { label: "Cache", value: "75%", tone: "ok" },
       { label: "Cost", value: "$0.024" },
+      { label: "Decode", value: "333 tok/s" },
     ]);
     await expect
       .poll(() => lastEvent(events, "session_metrics_updated"))

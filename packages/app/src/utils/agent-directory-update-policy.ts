@@ -4,12 +4,13 @@ import type { AgentMetric, AgentUsage } from "@getpaseo/protocol/agent-types";
 interface AgentUpdateValue {
   updatedAt: Date | string;
   lastUsage?: AgentUsage;
+  decodeTokensPerSecond?: number;
   sessionMetrics?: AgentMetric[];
 }
 
 // The daemon reports these without bumping `updatedAt`, so a stale upsert can still carry the
 // newest value.
-const FIELDS_UPDATED_IN_PLACE = ["lastUsage", "sessionMetrics"] as const;
+const FIELDS_UPDATED_IN_PLACE = ["lastUsage", "decodeTokensPerSecond", "sessionMetrics"] as const;
 
 function timestamp(value: Date | string): number {
   return value instanceof Date ? value.getTime() : Date.parse(value);

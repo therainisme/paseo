@@ -142,6 +142,22 @@ describe("turn stats", () => {
     await expect.element(card.getByText("$0.42")).toBeVisible();
   });
 
+  it("shows Decode beside the duration and keeps Speed in turn stats", async () => {
+    renderFooterWithMetrics([
+      { label: "Speed", value: "~31 tok/s" },
+      { label: "Decode", value: "48 tok/s" },
+    ]);
+
+    expect(host.textContent).toContain("48 tok/s");
+    expect(host.textContent).toContain("Worked for 26s");
+
+    await page.getByRole("button", { name: "Turn stats" }).hover();
+    const card = page.getByRole("dialog", { name: "Turn stats" });
+    await expect.element(card.getByText("Speed")).toBeVisible();
+    await expect.element(card.getByText("~31 tok/s")).toBeVisible();
+    expect(card.elements()[0]?.textContent).not.toContain("Decode");
+  });
+
   it("keeps the footer's height when the trigger appears", () => {
     renderFooterWithMetrics(undefined);
     const without = host.getBoundingClientRect().height;
