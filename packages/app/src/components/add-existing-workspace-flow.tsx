@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text, View, type PressableStateCallbackType } from "react-native";
 import { useFetchQuery } from "@/data/query";
-import { Check, ChevronDown, FolderGit2, GitBranch, HardDrive } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import FolderGit2 from "lucide-react-native/icons/folder-git-2";
+import GitBranch from "lucide-react-native/icons/git-branch";
+import HardDrive from "lucide-react-native/icons/hard-drive";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
